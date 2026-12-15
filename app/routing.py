@@ -143,3 +143,78 @@ def is_driver_compatible(driver, truck, order, estimated_trip_hours):
         return False
 
     return True
+
+
+
+def find_best_assignment(order, drivers, trucks):
+    """Find the best compatible driver and truck for an order."""
+
+    best_assignment = None
+    best_score = None
+
+    for _, truck in trucks.iterrows():
+
+        truck = truck.to_dict()
+
+        if not is_truck_compatible(truck, order):
+            continue
+
+        depot = truck["depot"]
+
+        if not is_pickup_within_depot_limit(
+            depot,
+            order["pickup_lat"],
+            order["pickup_lon"]
+        ):
+            continue
+
+        depot_pickup_distance = get_depot_pickup_distance(
+            depot,
+            order["pickup_lat"],
+            order["pickup_lon"]
+        )
+
+        pickup_drop_distance = calculate_distance(
+            order["pickup_lat"],
+            order["pickup_lon"],
+            order["drop_lat"],
+            order["drop_lon"]
+        )
+
+        estimated_trip_hours = calculate_trip_hours(
+            depot_pickup_distance,
+            pickup_drop_distance
+        )
+
+        for _, driver in drivers.iterrows():
+
+            driver = driver.to_dict()
+
+            if not is_driver_compatible(
+                driver,
+                truck,
+                order,
+                estimated_trip_hours
+            ):
+                continue
+
+            score = (
+                estimated_trip_hours,
+                -driver["rating"]
+            )
+
+            if best_score is None or score < best_score:
+                best_score = score
+
+                best_assignment = {
+                    "driver_id": driver["driver_id"],
+                    "driver_name": driver["name"],
+                    "truck_id": truck["truck_id"],
+                    "depot": depot,
+                    "depot_pickup_distance_km": depot_pickup_distance,
+                    "pickup_drop_distance_km": pickup_drop_distance,
+                    "estimated_trip_hours": estimated_trip_hours,
+                    "driver_rating": driver["rating"]
+                }
+
+    return best_assignment

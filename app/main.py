@@ -3,7 +3,7 @@
 from fastapi import FastAPI
 from app.schemas import OrderRequest
 from app.data_loader import load_data
-
+from app.routing import find_best_assignment
 app = FastAPI(
     title="Order Routing API",
     description="API for assigning the best driver and truck to delivery orders.",
@@ -45,9 +45,27 @@ def get_trucks(available_only: bool = False):
 
 
 
+
 @app.post("/orders/route")
 def route_order(order: OrderRequest):
+    order_data = order.model_dump()
+
+    assignment = find_best_assignment(
+        order_data,
+        drivers,
+        trucks
+    )
+
+    if assignment is None:
+        return {
+            "status": "unassigned",
+            "message": "No compatible driver and truck found",
+            "order_id": order.order_id
+        }
+
     return {
-        "message": "Order received successfully",
-        "order": order
+        "status": "assigned",
+        "message": "Order assigned successfully",
+        "order_id": order.order_id,
+        "assignment": assignment
     }

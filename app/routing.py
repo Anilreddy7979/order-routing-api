@@ -138,3 +138,6 @@ def is_driver_compatible(driver, truck, order):
 
     return True
 
+
+
+

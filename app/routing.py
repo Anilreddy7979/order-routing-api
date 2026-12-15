@@ -121,7 +121,7 @@ def is_truck_compatible(truck, order):
 
 
 
-def is_driver_compatible(driver, truck, order):
+def is_driver_compatible(driver, truck, order, estimated_trip_hours):
     """Check whether a driver is eligible for a truck and order."""
 
     if not driver["on_duty"]:
@@ -136,8 +136,10 @@ def is_driver_compatible(driver, truck, order):
     if truck["gvw_kg"] > 7500 and driver["licence_class"] != "HMV":
         return False
 
+    if not can_driver_complete_trip(
+        driver["hours_driven_today"],
+        estimated_trip_hours
+    ):
+        return False
+
     return True
-
-
-
-

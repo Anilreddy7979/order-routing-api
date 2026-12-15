@@ -11,9 +11,13 @@ DEPOT_COORDINATES = {
     "HYD": (17.3850, 78.4867)
 }
 
+AVERAGE_SPEED_KMH = 40
+HANDLING_HOURS = 0.5
+MAX_DAILY_DRIVING_HOURS = 9
+
 
 def calculate_distance(lat1, lon1, lat2, lon2):
-    """Calculate the distance between two coordinates in kilometres."""
+    """Calculate straight-line distance using the Haversine formula."""
 
     lat1 = math.radians(lat1)
     lon1 = math.radians(lon1)
@@ -30,17 +34,15 @@ def calculate_distance(lat1, lon1, lat2, lon2):
         * math.sin(longitude_difference / 2) ** 2
     )
 
+    a = max(0.0, min(1.0, a))
+
     c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
-    distance = EARTH_RADIUS_KM * c
-
-    return round(distance, 2)
-
-
+    return round(EARTH_RADIUS_KM * c, 2)
 
 
 def get_depot_pickup_distance(depot, pickup_lat, pickup_lon):
-    """Calculate distance from a depot to an order's pickup location."""
+    """Calculate distance from depot to pickup location."""
 
     if depot not in DEPOT_COORDINATES:
         raise ValueError(f"Unknown depot: {depot}")
@@ -55,9 +57,8 @@ def get_depot_pickup_distance(depot, pickup_lat, pickup_lon):
     )
 
 
-
 def is_pickup_within_depot_limit(depot, pickup_lat, pickup_lon):
-    """Check whether pickup is within 100 km of the depot."""
+    """Check whether pickup is within 100 km of depot."""
 
     distance = get_depot_pickup_distance(
         depot,
@@ -68,35 +69,22 @@ def is_pickup_within_depot_limit(depot, pickup_lat, pickup_lon):
     return distance <= 100
 
 
-
-
-
-AVERAGE_SPEED_KMH = 40
-HANDLING_HOURS = 0.5
-MAX_DAILY_DRIVING_HOURS = 9
-
-
 def calculate_trip_hours(depot_pickup_distance, pickup_drop_distance):
     """Calculate estimated driving and handling hours."""
 
     total_distance = depot_pickup_distance + pickup_drop_distance
-
     driving_hours = total_distance / AVERAGE_SPEED_KMH
 
-    total_hours = driving_hours + HANDLING_HOURS
-
-    return round(total_hours, 2)
-
+    return round(driving_hours + HANDLING_HOURS, 2)
 
 
 def can_driver_complete_trip(hours_driven_today, estimated_trip_hours):
-    """Check whether the driver stays within the 9-hour daily limit."""
+    """Check whether driver stays within the 9-hour daily limit."""
 
-    total_hours = hours_driven_today + estimated_trip_hours
-
-    return total_hours <= MAX_DAILY_DRIVING_HOURS
-
-
+    return (
+        hours_driven_today + estimated_trip_hours
+        <= MAX_DAILY_DRIVING_HOURS
+    )
 
 
 def is_truck_compatible(truck, order):
@@ -120,9 +108,8 @@ def is_truck_compatible(truck, order):
     return True
 
 
-
 def is_driver_compatible(driver, truck, order, estimated_trip_hours):
-    """Check whether a driver is eligible for a truck and order."""
+    """Check whether driver is eligible for truck and order."""
 
     if not driver["on_duty"]:
         return False
@@ -145,7 +132,6 @@ def is_driver_compatible(driver, truck, order, estimated_trip_hours):
     return True
 
 
-
 def find_best_assignment(order, drivers, trucks):
     """Find the best compatible driver and truck for an order."""
 
@@ -161,18 +147,14 @@ def find_best_assignment(order, drivers, trucks):
 
         depot = truck["depot"]
 
-        if not is_pickup_within_depot_limit(
-            depot,
-            order["pickup_lat"],
-            order["pickup_lon"]
-        ):
-            continue
-
         depot_pickup_distance = get_depot_pickup_distance(
             depot,
             order["pickup_lat"],
             order["pickup_lon"]
         )
+
+        if depot_pickup_distance > 100:
+            continue
 
         pickup_drop_distance = calculate_distance(
             order["pickup_lat"],
@@ -198,10 +180,36 @@ def find_best_assignment(order, drivers, trucks):
             ):
                 continue
 
-            score = (
-                estimated_trip_hours,
-                -driver["rating"]
+            truck_efficiency = (
+                truck["capacity_kg"],
+                truck["capacity_m3"]
             )
+
+            specialist_penalty = (
+                int(
+                    driver["hazmat_certified"]
+                    and not order["hazmat"]
+                )
+                + int(
+                    driver["licence_class"] == "HMV"
+                    and truck["gvw_kg"] <= 7500
+                )
+            )
+
+            if order["priority"] == "express":
+                score = (
+                    -driver["rating"],
+                    *truck_efficiency,
+                    specialist_penalty,
+                    estimated_trip_hours
+                )
+            else:
+                score = (
+                    *truck_efficiency,
+                    specialist_penalty,
+                    -driver["rating"],
+                    estimated_trip_hours
+                )
 
             if best_score is None or score < best_score:
                 best_score = score
@@ -214,7 +222,15 @@ def find_best_assignment(order, drivers, trucks):
                     "depot_pickup_distance_km": depot_pickup_distance,
                     "pickup_drop_distance_km": pickup_drop_distance,
                     "estimated_trip_hours": estimated_trip_hours,
-                    "driver_rating": driver["rating"]
+                    "driver_rating": driver["rating"],
+                    "reason": (
+                        "Selected based on express priority, "
+                        "driver rating and efficient truck selection."
+                        if order["priority"] == "express"
+                        else
+                        "Selected based on efficient truck selection "
+                        "and driver eligibility."
+                    )
                 }
 
     return best_assignment

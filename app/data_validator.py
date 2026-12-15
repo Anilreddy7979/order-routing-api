@@ -52,25 +52,6 @@ def validate_data(drivers, trucks, orders):
             f"Invalid driving hours for driver {driver['driver_id']}"
         )
 
-    return issues
-
-
-if __name__ == "__main__":
-    from app.data_loader import load_data
-
-    drivers, trucks, orders = load_data()
-
-    issues = validate_data(drivers, trucks, orders)
-
-    if issues:
-        print("DATA VALIDATION ISSUES:")
-        for issue in issues:
-            print("-", issue)
-    else:
-        print("All data is valid!")
-
-
-
     # Valid depot codes
     valid_depots = {"DEL", "BOM", "BLR", "HYD"}
 
@@ -136,3 +117,20 @@ if __name__ == "__main__":
             issues.append(
                 f"Missing values found in {name} dataset"
             )
+
+    return issues
+
+
+if __name__ == "__main__":
+    from app.data_loader import load_data
+
+    drivers, trucks, orders = load_data()
+
+    issues = validate_data(drivers, trucks, orders)
+
+    if issues:
+        print("DATA VALIDATION ISSUES:")
+        for issue in issues:
+            print("-", issue)
+    else:
+        print("All data is valid!")
